@@ -1,0 +1,5 @@
+Disposable GitHub Connector transport smoke test.
+Repository: night-outlook/il2cpp_plus
+Base branch: codex/assembly-shadow-r01b-h1
+Base commit: 1268dd417ffe9090fcd9ea2d49542c97ed3cccb3
+Scope: transport readiness only. No implementation, acceptance, or Local execution authority.
