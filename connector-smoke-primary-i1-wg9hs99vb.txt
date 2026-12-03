@@ -1,0 +1,2 @@
+Disposable Connector write verification for il2cpp_plus
+Base 1268dd417ffe9090fcd9ea2d49542c97ed3cccb3
