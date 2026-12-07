@@ -1,0 +1,5 @@
+Connector write/readback smoke for the bounded preserved-record reconciliation proposal.
+Repository: night-outlook/il2cpp_plus
+Base: 1268dd417ffe9090fcd9ea2d49542c97ed3cccb3
+Production: CLOSED_NO_LOCAL_EXECUTION.
+No Local operation is assigned by this smoke commit.
