@@ -1,0 +1,5 @@
+D5B P01 reconciliation reader R05 Connector-only write smoke.
+Repository: night-outlook/il2cpp_plus
+Base: 1268dd417ffe9090fcd9ea2d49542c97ed3cccb3
+Production gate: CLOSED_NO_LOCAL_EXECUTION.
+No Local execution, validation, archive access, or publication is authorized.
