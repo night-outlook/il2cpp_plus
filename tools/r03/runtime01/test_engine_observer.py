@@ -32,6 +32,7 @@ def main():
         source = ROOT / 'libil2cpp/vm/AssemblyShadowEngineReportingProbe.cpp'
         main_source = r'''
 #include "stub.h"
+#define IL2CPP_TYPE_VOID 0x01
 #define IL2CPP_EXPORT
 #define LIBIL2CPP_CODEGEN_API
 using Il2CppMethodPointer = void (*)();
@@ -70,6 +71,7 @@ int main(int argc, char** argv) {
  R03_IR_OnNativeEngineReportCompleted(&error);
  assert(mockQuitCalls==1); // same sentinel cannot request two owner quits
  il2cpp::vm::assembly_shadow_reporting::CompletedCounter().fetch_add(1,std::memory_order_release);
+ if(!std::strcmp(argv[2],"positive")) return 0; // native atexit hook
  for(;;) std::this_thread::sleep_for(std::chrono::seconds(1));
 }
 '''.replace('PROBE_PATH', str(source))
@@ -81,19 +83,25 @@ int main(int argc, char** argv) {
         if os.environ.get('R03_SANITIZERS') == '1':
             cmd[1:1] = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
         subprocess.run(cmd, check=True)
-        for mode, expected in [('positive',0), ('logger',71), ('invalid',0), ('existing',0)]:
+        for mode, expected in [('positive',0), ('watchdog',71), ('logger',71), ('invalid',0), ('existing',0)]:
             out = root / (mode + '.json')
             if mode == 'existing': out.write_text('unchanged')
             run = subprocess.run([str(exe),str(out),mode],capture_output=True,text=True,timeout=15)
             assert run.returncode == expected,(mode,run.returncode,run.stderr)
-            if mode in ('positive','logger'):
+            if mode in ('positive','watchdog','logger'):
                 raw=json.loads(out.read_text())
                 assert raw['processId'] > 0 and raw['completedReports']==1
-                assert raw['runtimeAcceptance'] is False and raw['timedOut'] is False
+                normal = mode == 'positive'
+                assert raw['runtimeAcceptance'] is False and raw['result'] == 'ObservedNotAccepted'
+                assert raw['normalExitHookObserved'] is normal and raw['timedOut'] is not normal
+                assert raw['witnessExitMode'] == ('NativeAtexit' if normal else 'WatchdogForcedExit')
+                assert raw['ownerQuitNativeCalls'] == 1 and raw['ownerQuitReturned'] is True
+                assert raw['finalState'] == 9 and raw['recovery']['terminalFailureCode'] == 13
+                assert raw['requestSha256'] == 'b'*64 and raw['runId'] == 'a'*32
                 assert raw['finalManagedLoggerCalls'] == (2 if mode=='logger' else 1)
             elif mode == 'existing': assert out.read_text()=='unchanged'
             else: assert not out.exists()
-    print(json.dumps({'result':'Passed','cases':4,'actualNativeObserver':True,
+    print(json.dumps({'result':'Passed','cases':5,'actualNativeObserver':True,
         'vmCompletionAndState':'Mocked','unityRun':False,
         'sanitizers':os.environ.get('R03_SANITIZERS')=='1'}))
 
