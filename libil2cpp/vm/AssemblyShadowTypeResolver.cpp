@@ -42,6 +42,8 @@ bool RequireRepresentableDefinition(const MethodInfo* method)
         return true;
     if (kind == Kind::Decorated)
         MethodFailure("ShadowMethodSignatureUnsupported", "CustomModifierOrPinned");
+    if (kind == Kind::ShapeMismatch)
+        MethodFailure("ShadowMethodSignatureUnsupported", "UnprovenTypeShape");
     if (kind == Kind::Indirect)
         MethodFailure("ShadowMethodSignatureUnsupported", "IndirectSignature");
     MethodFailure("ShadowInvalidMethodSignature", "MissingDefinitionSignature");
