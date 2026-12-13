@@ -21,15 +21,20 @@ inline std::string MethodPart(const std::string& value)
     return std::to_string(value.size()) + ":" + value;
 }
 
+// Only a verified interpreter MethodDef can establish that an apparent
+// modifier below an interned generic came from another signature.
+bool RequireRepresentableDefinition(const MethodInfo* method);
+enum class MethodShapeSource { Descriptor, PlainDefinition, PlainInterned };
+
 // The pinned MethodInfo ABI does not preserve full custom-modifier identities
 // or function-pointer calling conventions. Reject those shapes instead of
 // treating equal modifier counts as ABI proof. The Editor encoder retains the
 // complete CLI signature; this native path supports its representable subset.
 inline std::string MethodTypeShape(const Il2CppType* type, const MethodInfo* owner,
-    uint32_t depth = 0)
+    uint32_t depth = 0, MethodShapeSource source = MethodShapeSource::Descriptor)
 {
     if (!type || depth >= 128) MethodFailure("ShadowInvalidMethodSignature", "NullOrRecursiveType");
-    if (type->num_mods || type->pinned)
+    if ((type->num_mods && source != MethodShapeSource::PlainInterned) || type->pinned)
         MethodFailure("ShadowMethodSignatureUnsupported", "CustomModifierOrPinned");
     std::string key = "t" + std::to_string(type->type) + ":v" +
         std::to_string(type->valuetype) + ":r" + std::to_string(type->byref) + ":";
@@ -53,22 +58,25 @@ inline std::string MethodTypeShape(const Il2CppType* type, const MethodInfo* own
             const auto* arguments = generic->context.class_inst;
             if (!arguments->type_argc || !arguments->type_argv)
                 MethodFailure("ShadowInvalidMethodSignature", "GenericArguments");
-            key += MethodPart(MethodTypeShape(generic->type, owner, depth + 1));
+            // Tuple and class interning ignore num_mods. Only this subtree
+            // can inherit a count from another, already interned signature.
+            const auto child = source == MethodShapeSource::Descriptor ? source : MethodShapeSource::PlainInterned;
+            key += MethodPart(MethodTypeShape(generic->type, owner, depth + 1, child));
             key += ":" + std::to_string(arguments->type_argc);
             for (uint32_t index = 0; index < arguments->type_argc; ++index)
-                key += MethodPart(MethodTypeShape(arguments->type_argv[index], owner, depth + 1));
+                key += MethodPart(MethodTypeShape(arguments->type_argv[index], owner, depth + 1, child));
             return key;
         }
         case IL2CPP_TYPE_PTR:
         case IL2CPP_TYPE_SZARRAY:
-            return key + MethodPart(MethodTypeShape(type->data.type, owner, depth + 1));
+            return key + MethodPart(MethodTypeShape(type->data.type, owner, depth + 1, source));
         case IL2CPP_TYPE_ARRAY:
         {
             const auto* array = type->data.array;
             if (!array || !array->rank || (array->numsizes && !array->sizes) ||
                 (array->numlobounds && !array->lobounds))
                 MethodFailure("ShadowInvalidMethodSignature", "ArrayShape");
-            key += MethodPart(MethodTypeShape(array->etype, owner, depth + 1)) +
+            key += MethodPart(MethodTypeShape(array->etype, owner, depth + 1, source)) +
                 ":rank=" + std::to_string(array->rank) + ":sizes=" + std::to_string(array->numsizes);
             for (uint32_t index = 0; index < array->numsizes; ++index) key += ":" + std::to_string(array->sizes[index]);
             key += ":bounds=" + std::to_string(array->numlobounds);
@@ -84,6 +92,8 @@ inline std::string MethodTypeShape(const Il2CppType* type, const MethodInfo* own
             // metadata is compared separately before a remapping is cached.
             Il2CppType physical = *type;
             physical.attrs = 0;
+            if (source == MethodShapeSource::PlainInterned)
+                physical.num_mods = 0; // Local formatting copy only. Never write a pooled type.
             return key + MethodPart(AssemblyShadowTypeKey::Format(&physical));
         }
     }
@@ -133,6 +143,8 @@ inline std::string LogicalMethodKey(const MethodInfo* method)
     if (!method || !method->klass || !method->name || !method->return_type ||
         (method->parameters_count && !method->parameters) || method->is_inflated)
         MethodFailure("ShadowInvalidMethodSignature", "MalformedDefinition");
+    const auto source = RequireRepresentableDefinition(method) ?
+        MethodShapeSource::PlainDefinition : MethodShapeSource::Descriptor;
     const uint32_t arity = method->is_generic ?
         MetadataCache::GetGenericContainerCount(method->genericContainerHandle) : 0;
     if (method->is_generic && !arity) MethodFailure("ShadowInvalidMethodSignature", "MissingGenericContainer");
@@ -140,9 +152,9 @@ inline std::string LogicalMethodKey(const MethodInfo* method)
         MethodPart(method->name) + ":managed-default:" +
         std::to_string((method->flags & METHOD_ATTRIBUTE_STATIC) != 0) + ":" +
         std::to_string(arity) + ":" + std::to_string(method->parameters_count) +
-        MethodPart(MethodTypeShape(method->return_type, method));
+        MethodPart(MethodTypeShape(method->return_type, method, 0, source));
     for (uint32_t index = 0; index < method->parameters_count; ++index)
-        key += MethodPart(MethodTypeShape(method->parameters[index], method));
+        key += MethodPart(MethodTypeShape(method->parameters[index], method, 0, source));
     // No token, slot, pointer, visibility or implementation optimization flag.
     return key;
 }

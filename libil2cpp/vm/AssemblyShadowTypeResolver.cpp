@@ -27,6 +27,28 @@
 #include <unordered_map>
 
 namespace il2cpp { namespace vm {
+namespace assembly_shadow_evolution {
+bool RequireRepresentableDefinition(const MethodInfo* method)
+{
+    using namespace hybridclr::metadata;
+    if (!method->klass->image)
+        MethodFailure("ShadowInvalidMethodSignature", "MissingImage");
+    if (!IsInterpreterImage(method->klass->image))
+        return false;
+    const InterpreterImage* image = MetadataModule::GetImage(method);
+    using Kind = BlobReader::SignatureKind;
+    const Kind kind = image ? image->GetDefinitionSignatureKind(method) : Kind::Missing;
+    if (kind == Kind::Plain)
+        return true;
+    if (kind == Kind::Decorated)
+        MethodFailure("ShadowMethodSignatureUnsupported", "CustomModifierOrPinned");
+    if (kind == Kind::Indirect)
+        MethodFailure("ShadowMethodSignatureUnsupported", "IndirectSignature");
+    MethodFailure("ShadowInvalidMethodSignature", "MissingDefinitionSignature");
+    return false;
+}
+}
+
 namespace {
 const uint32_t kMaximumDepth = 128;
 struct OwnedType
