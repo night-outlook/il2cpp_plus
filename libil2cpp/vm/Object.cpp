@@ -105,6 +105,9 @@ namespace vm
             if (existing) AssemblyShadow::RequireActiveClass(existing->klass, BaselineUseKind::ObjectAllocation, "Object::Box.existing");
             return existing;
         }
+        // The payload belongs to the caller's physical class. A compatible
+        // allocation mapping cannot establish ownership of existing bytes.
+        AssemblyShadow::RequireActiveClass(typeInfo, BaselineUseKind::ObjectAllocation, "Object::Box.value");
         typeInfo = AssemblyShadow::ResolveAllocationClass(typeInfo, "Object::Box");
 #endif
         if (!typeInfo->byval_arg.valuetype)

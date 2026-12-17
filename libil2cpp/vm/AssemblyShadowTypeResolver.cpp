@@ -40,6 +40,8 @@ bool RequireRepresentableDefinition(const MethodInfo* method)
     const Kind kind = image ? image->GetDefinitionSignatureKind(method) : Kind::Missing;
     if (kind == Kind::Plain)
         return true;
+    if (kind == Kind::UnsupportedConvention)
+        MethodFailure("ShadowMethodSignatureUnsupported", "CallingConvention");
     if (kind == Kind::Decorated)
         MethodFailure("ShadowMethodSignatureUnsupported", "CustomModifierOrPinned");
     if (kind == Kind::ShapeMismatch)
@@ -629,6 +631,16 @@ bool CheckStagedPair(Il2CppClass* baseline, Il2CppClass* target)
     if (AssemblyShadowTypeKey::GenericArity(baseline) || AssemblyShadowTypeKey::GenericArity(target))
     {
         if (fieldsChanged) Fail("NativeLayoutIncompatible", key + " OpenGenericStructuralChange", AssemblyShadowError::ResourceAbiMismatch);
+        // An open AOT definition does not preserve a comparable explicit
+        // ClassSize value. Only two default declarations are proven in V1.
+        if (!baseline->typeMetadataHandle || !target->typeMetadataHandle ||
+            !MetadataCache::StructLayoutSizeIsDefault(baseline->typeMetadataHandle) ||
+            !hybridclr::metadata::IsInterpreterImage(target->image))
+            Fail("NativeLayoutNeedsNativeProof", key + " OpenGenericSizeUnknown", AssemblyShadowError::ResourceAbiMismatch);
+        const auto* definition = reinterpret_cast<const Il2CppTypeDefinition*>(target->typeMetadataHandle);
+        const auto* image = hybridclr::metadata::MetadataModule::GetImage(definition);
+        if (!image || image->GetClassLayout(definition).classSize != 0)
+            Fail("NativeLayoutIncompatible", key + " OpenGenericExplicitSize", AssemblyShadowError::ResourceAbiMismatch);
         return false; // A later constructed physical type still needs its own certificate.
     }
     const bool baselineReady = assembly_shadow_r02::BaselineLayoutReady(
